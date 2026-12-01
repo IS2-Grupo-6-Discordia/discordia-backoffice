@@ -9,12 +9,28 @@ Mismo stack y sistema de diseño que `discordia-cliente-web` (Expo Router + Reac
 | --- | --- | --- |
 | Login | [Backoffice] Login | Solo entra el staff: una cuenta sin rol `staff` ve "Esta cuenta no tiene acceso al backoffice." y su sesión se cierra en el momento. |
 | Recupero | [Backoffice] Recupero de contraseña | Pide el mail de recupero. El link lleva al cliente web (`FRONTEND_BASE_URL` de autenticación). |
-| Usuarios | ADMINISTRACIÓN HU-1, HU-2, HU-5 | Búsqueda por nombre o email, filtro Todos / Activos / Suspendidos, suspender y reactivar con confirmación. |
+| Usuarios | ADMINISTRACIÓN HU-1, HU-2, HU-5 | Búsqueda por nombre o email, filtro Todos / Activos / Suspendidos, suspender y reactivar con confirmación. El superadministrador además crea cuentas de staff (ver [Cuentas de staff](#cuentas-de-staff)). |
 | Servidores | ADMINISTRACIÓN HU-3 | Listado con nombre, cantidad de miembros y fecha de creación, con búsqueda por nombre. |
 | Métricas | MÉTRICAS HU-2 | Usuarios activos, servidores creados y mensajes enviados en toda la plataforma, para un período predefinido (hoy, 7, 30 o 90 días, 12 meses) o entre dos fechas, con un gráfico de su evolución en ese período. |
 
-No hay registro: el staff no se autorregistra. Para dar acceso a alguien, primero se registra
-como usuario común en el cliente web y después se le asigna el rol desde autenticación:
+## Cuentas de staff
+
+El staff no se autorregistra. Las cuentas nuevas las crea el superadministrador desde
+**Usuarios → "Crear cuenta de staff"**, con nombre, email y contraseña
+(`components/CreateStaffModal.tsx`):
+
+- **Quién lo ve:** solo el superadministrador, un staff activo cuyo email está en
+  `SUPERADMIN_EMAILS` de autenticación (por defecto `admin@discordia.com`). Al entrar a Usuarios,
+  el backoffice pide `GET /auth/admin/me` y muestra el botón solo si `can_create_staff` es `true`.
+  El resto del staff no lo ve, y si igual llama al endpoint recibe `403`.
+- **La cuenta:** se crea con rol `staff` y el email ya verificado, y entra al backoffice en el
+  momento. No se manda ningún email: los datos hay que pasárselos a la persona por un canal seguro.
+- **Validación:** la contraseña sigue las reglas del registro (mínimo 8 caracteres, una
+  mayúscula, una minúscula y un número). Si el email ya está registrado, autenticación responde
+  `409` y el modal muestra el error.
+
+Para dar el rol a una cuenta que ya existe (por ejemplo, un usuario registrado en el cliente web),
+sigue estando el script de autenticación:
 
 ```bash
 docker compose exec autenticacion python -m scripts.set_role <email> staff
@@ -24,6 +40,7 @@ docker compose exec autenticacion python -m scripts.set_role <email> staff
 
 - `POST /auth/login`, `POST /auth/logout`, `POST /auth/password-reset/request`
 - `GET /auth/admin/users`, `POST /auth/admin/users/{id}/suspend`, `POST /auth/admin/users/{id}/reactivate`
+- `GET /auth/admin/me`, `POST /auth/admin/staff` (ver [Cuentas de staff](#cuentas-de-staff))
 - `GET /admin/servers` (microservicio de servidores)
 - `GET /auth/admin/metrics`, `GET /admin/metrics/servers`, `GET /admin/metrics/messages`
   (autenticación, servidores y mensajes; ver [Métricas globales](#métricas-globales))
