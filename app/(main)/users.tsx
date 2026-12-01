@@ -11,11 +11,12 @@ import {
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
-import { getUsers, reactivateUser, suspendUser } from "@/api/admin"
+import { getAdminCapabilities, getUsers, reactivateUser, suspendUser } from "@/api/admin"
 import { ApiError, friendlyError } from "@/api/client"
 import type { AccountStatusFilter, AdminUser } from "@/api/types"
 import { useAuth } from "@/context/AuthContext"
 import Avatar from "@/components/Avatar"
+import CreateStaffModal from "@/components/CreateStaffModal"
 import ModalShell from "@/components/ModalShell"
 import PressableScale from "@/components/PressableScale"
 import Tag from "@/components/Tag"
@@ -58,6 +59,9 @@ export default function UsersScreen() {
   const [pending, setPending] = useState<PendingAction | null>(null)
   const [acting, setActing] = useState(false)
   const [actionError, setActionError] = useState("")
+  const [canCreateStaff, setCanCreateStaff] = useState(false)
+  const [creatingStaff, setCreatingStaff] = useState(false)
+  const [createdNotice, setCreatedNotice] = useState("")
   const requestId = useRef(0)
   const compact = useWindowDimensions().width < 720
 
@@ -94,6 +98,29 @@ export default function UsersScreen() {
     },
     [query, status, handleError],
   )
+
+  useEffect(() => {
+    let cancelled = false
+    getAdminCapabilities()
+      .then((caps) => {
+        if (!cancelled) setCanCreateStaff(caps.canCreateStaff)
+      })
+      .catch(() => {
+        if (!cancelled) setCanCreateStaff(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const handleStaffCreated = (created: AdminUser) => {
+    setCreatingStaff(false)
+    setCreatedNotice(`Se creó la cuenta de staff de ${created.name} (${created.email}).`)
+    if (status !== "suspended" && !query.trim()) {
+      setUsers((current) => [created, ...current.filter((u) => u.id !== created.id)])
+      setTotal((t) => t + 1)
+    }
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => load(0), query ? 350 : 0)
@@ -208,12 +235,70 @@ export default function UsersScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 }}>
-        <Text style={{ color: "#E6F3F3", fontSize: 20, fontWeight: "800" }}>Usuarios</Text>
-        <Text style={{ color: "#8DA8AC", fontSize: 13, marginTop: 2 }}>
-          Buscá cuentas por nombre o email y suspendelas o reactivalas.
-        </Text>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: 4,
+        }}
+      >
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 240 }}>
+          <Text style={{ color: "#E6F3F3", fontSize: 20, fontWeight: "800" }}>Usuarios</Text>
+          <Text style={{ color: "#8DA8AC", fontSize: 13, marginTop: 2 }}>
+            Buscá cuentas por nombre o email y suspendelas o reactivalas.
+          </Text>
+        </View>
+        {canCreateStaff ? (
+          <PressableScale
+            onPress={() => {
+              setCreatedNotice("")
+              setCreatingStaff(true)
+            }}
+            accessibilityLabel="Crear cuenta de staff"
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: 14,
+              paddingVertical: 9,
+              borderRadius: 10,
+              backgroundColor: "#37D6C0",
+            }}
+          >
+            <Ionicons name="shield-checkmark-outline" size={15} color="#04211D" />
+            <Text style={{ color: "#04211D", fontWeight: "800", fontSize: 13 }}>Crear cuenta de staff</Text>
+          </PressableScale>
+        ) : null}
       </View>
+
+      {createdNotice ? (
+        <View
+          accessibilityRole="alert"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            marginHorizontal: 16,
+            marginTop: 10,
+            paddingHorizontal: 12,
+            paddingVertical: 9,
+            borderRadius: 10,
+            backgroundColor: "rgba(55,214,192,0.12)",
+            borderWidth: 1,
+            borderColor: "rgba(55,214,192,0.35)",
+          }}
+        >
+          <Ionicons name="checkmark-circle" size={16} color="#37D6C0" />
+          <Text style={{ flex: 1, color: "#C9F3EC", fontSize: 13 }}>{createdNotice}</Text>
+          <Pressable onPress={() => setCreatedNotice("")} accessibilityLabel="Cerrar aviso" hitSlop={8}>
+            <Ionicons name="close" size={16} color="#8DA8AC" />
+          </Pressable>
+        </View>
+      ) : null}
 
       <View
         style={{
@@ -361,6 +446,13 @@ export default function UsersScreen() {
           <Tag type="warn">Suspender cierra las sesiones activas</Tag>
         </View>
       </View>
+
+      <CreateStaffModal
+        visible={creatingStaff}
+        onClose={() => setCreatingStaff(false)}
+        onCreated={handleStaffCreated}
+        onUnauthorized={logout}
+      />
 
       <ModalShell
         visible={!!pending}
