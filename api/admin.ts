@@ -99,3 +99,16 @@ export async function deleteServer(serverId: string, confirmationName: string): 
     body: JSON.stringify({ confirmation_name: confirmationName }),
   })
 }
+
+export async function getAdminCapabilities(): Promise<{ canCreateStaff: boolean }> {
+  const res = await api<{ can_create_staff: boolean }>("/auth/admin/me")
+  return { canCreateStaff: res.can_create_staff }
+}
+
+export async function createStaff(data: { name: string; email: string; password: string }): Promise<AdminUser> {
+  const res = await api<BackendAdminUser>("/auth/admin/staff", {
+    method: "POST",
+    body: JSON.stringify(data),
+  })
+  return toAdminUser(res)
+}
